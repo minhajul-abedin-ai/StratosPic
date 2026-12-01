@@ -3,7 +3,6 @@ import logging
 import os
 import secrets
 import urllib.parse
-from datetime import datetime
 from uuid import uuid4
 
 from azure.storage.blob import BlobServiceClient
@@ -15,7 +14,7 @@ from textblob import TextBlob
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
-from models import Comment, Like, Photo, Save, User, db
+from models import Comment, Like, Photo, Save, User, db, utcnow
 
 try:
     from dotenv import load_dotenv
@@ -229,7 +228,7 @@ def analyze_image(image: Image.Image) -> str:
 def timeago(date):
     if not date:
         return "Recently"
-    seconds = (datetime.utcnow() - date).total_seconds()
+    seconds = (utcnow() - date).total_seconds()
     if seconds < 60:
         return "Just now"
     if seconds < 3600:
