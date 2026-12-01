@@ -1,10 +1,18 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
 from flask_login import UserMixin
 from flask_sqlalchemy import SQLAlchemy
 
 
 db = SQLAlchemy()
+
+
+def utcnow():
+    """Current UTC time as a naive datetime, matching the existing DB columns.
+
+    Replaces the deprecated ``datetime.utcnow()``.
+    """
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 followers = db.Table(
     "followers",
@@ -18,7 +26,7 @@ class Like(db.Model):
 
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), primary_key=True)
     photo_id = db.Column(db.Integer, db.ForeignKey("photo.id"), primary_key=True)
-    timestamp = db.Column(db.DateTime, default=datetime.utcnow)
+    timestamp = db.Column(db.DateTime, default=utcnow)
 
 
 class Save(db.Model):
@@ -26,13 +34,13 @@ class Save(db.Model):
 
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), primary_key=True)
     photo_id = db.Column(db.Integer, db.ForeignKey("photo.id"), primary_key=True)
-    timestamp = db.Column(db.DateTime, default=datetime.utcnow)
+    timestamp = db.Column(db.DateTime, default=utcnow)
 
 
 class Comment(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     text = db.Column(db.String(500), nullable=False)
-    timestamp = db.Column(db.DateTime, default=datetime.utcnow)
+    timestamp = db.Column(db.DateTime, default=utcnow)
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
     photo_id = db.Column(db.Integer, db.ForeignKey("photo.id"), nullable=False)
 
@@ -91,7 +99,7 @@ class Photo(db.Model):
     location = db.Column(db.String(100))
     people_present = db.Column(db.String(200))
     auto_tags = db.Column(db.String(300))
-    uploaded_at = db.Column(db.DateTime, default=datetime.utcnow)
+    uploaded_at = db.Column(db.DateTime, default=utcnow)
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
 
     creator = db.relationship("User", backref="photos")
