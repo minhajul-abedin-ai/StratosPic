@@ -3,7 +3,6 @@ import logging
 import os
 import secrets
 import urllib.parse
-from datetime import datetime
 from uuid import uuid4
 
 from azure.storage.blob import BlobServiceClient
@@ -15,7 +14,7 @@ from textblob import TextBlob
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
-from models import Comment, Like, Photo, Save, User, db
+from models import Comment, Like, Photo, Save, User, db, utcnow
 
 try:
     from dotenv import load_dotenv
@@ -137,7 +136,14 @@ login_manager.login_view = "login"
 
 @login_manager.user_loader
 def load_user(user_id):
-    return db.session.get(User, int(user_id))
+    # Malformed or stale session identifiers must fail authentication safely.
+    try:
+        user_pk = int(user_id)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if user_pk <= 0:
+        return None
+    return db.session.get(User, user_pk)
 
 
 def _has_allowed_extension(filename: str) -> bool:
@@ -229,7 +235,7 @@ def analyze_image(image: Image.Image) -> str:
 def timeago(date):
     if not date:
         return "Recently"
-    seconds = (datetime.utcnow() - date).total_seconds()
+    seconds = (utcnow() - date).total_seconds()
     if seconds < 60:
         return "Just now"
     if seconds < 3600:
