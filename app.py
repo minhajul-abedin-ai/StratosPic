@@ -155,23 +155,35 @@ def _validated_image(upload):
     if not filename or not _has_allowed_extension(filename):
         raise ValueError("Only JPG, JPEG, PNG and WEBP images are supported.")
 
+    expected_formats = {
+        "jpg": "JPEG",
+        "jpeg": "JPEG",
+        "png": "PNG",
+        "webp": "WEBP",
+    }
+    extension = filename.rsplit(".", 1)[1].lower()
+
     try:
         raw = upload.read()
         if not raw:
             raise ValueError("The uploaded image is empty.")
 
         probe = Image.open(io.BytesIO(raw))
+        if probe.format != expected_formats[extension]:
+            raise ValueError("The image content does not match its filename extension.")
+
+        # Inspect dimensions before verify()/load(), which may decode image data.
+        max_pixels = Image.MAX_IMAGE_PIXELS
+        if max_pixels is not None and probe.width * probe.height > max_pixels:
+            raise ValueError("The uploaded image is too large.")
         probe.verify()
 
         image = Image.open(io.BytesIO(raw))
         image.load()
-        if image.width * image.height > Image.MAX_IMAGE_PIXELS:
-            raise ValueError("The uploaded image is too large.")
-
         if image.mode != "RGB":
             image = image.convert("RGB")
         return image
-    except (UnidentifiedImageError, OSError) as exc:
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
         raise ValueError("The uploaded file is not a valid image.") from exc
 
 
