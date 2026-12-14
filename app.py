@@ -3,6 +3,7 @@ import logging
 import os
 import secrets
 import urllib.parse
+import warnings
 from datetime import datetime
 from uuid import uuid4
 
@@ -160,17 +161,25 @@ def _validated_image(upload):
         if not raw:
             raise ValueError("The uploaded image is empty.")
 
-        probe = Image.open(io.BytesIO(raw))
-        probe.verify()
+        # Pillow's decompression-bomb warning must be fatal, and dimensions
+        # must be checked before verify() or load() can decode pixel data.
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            probe = Image.open(io.BytesIO(raw))
+            if probe.width * probe.height > Image.MAX_IMAGE_PIXELS:
+                raise ValueError("The uploaded image is too large.")
+            probe.verify()
 
-        image = Image.open(io.BytesIO(raw))
-        image.load()
-        if image.width * image.height > Image.MAX_IMAGE_PIXELS:
-            raise ValueError("The uploaded image is too large.")
+            image = Image.open(io.BytesIO(raw))
+            if image.width * image.height > Image.MAX_IMAGE_PIXELS:
+                raise ValueError("The uploaded image is too large.")
+            image.load()
 
         if image.mode != "RGB":
             image = image.convert("RGB")
         return image
+    except (Image.DecompressionBombWarning, Image.DecompressionBombError) as exc:
+        raise ValueError("The uploaded image is too large.") from exc
     except (UnidentifiedImageError, OSError) as exc:
         raise ValueError("The uploaded file is not a valid image.") from exc
 
