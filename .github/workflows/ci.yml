@@ -6,8 +6,6 @@ on:
       - main
       - portfolio-hardening
   pull_request:
-    branches:
-      - main
 
 jobs:
   test:
