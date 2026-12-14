@@ -212,3 +212,22 @@ def test_production_requires_persistent_database_config():
     )
     assert result.returncode != 0
     assert "must be configured in production" in result.stderr
+
+def test_decompression_bomb_warning_is_rejected_before_decode(monkeypatch):
+    import app as app_module
+    from werkzeug.datastructures import FileStorage
+
+    monkeypatch.setattr(app_module.Image, "MAX_IMAGE_PIXELS", 100)
+    image = Image.new("RGB", (15, 10), (20, 30, 40))
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    buffer.seek(0)
+
+    upload = FileStorage(stream=buffer, filename="large.png")
+    try:
+        app_module._validated_image(upload)
+    except ValueError as exc:
+        assert "too large" in str(exc)
+    else:
+        raise AssertionError("Image exceeding the pixel warning threshold was accepted")
+
