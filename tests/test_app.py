@@ -254,3 +254,42 @@ def test_upload_request_byte_limit_returns_413_before_storage(monkeypatch):
     assert response.get_data(as_text=True) == "Upload too large"
     store.assert_not_called()
 
+def test_avatar_upload_request_byte_limit_returns_413_before_storage(monkeypatch):
+    from unittest.mock import Mock
+    import app as app_module
+
+    with app.app_context():
+        user = User(
+            username="creator_oversized_avatar",
+            role="creator",
+            password=generate_password_hash("StrongPass123"),
+        )
+        db.session.add(user)
+        db.session.commit()
+
+    client = app.test_client()
+    client.post(
+        "/login",
+        data={
+            "username": "creator_oversized_avatar",
+            "password": "StrongPass123",
+            "role": "creator",
+        },
+    )
+
+    monkeypatch.setitem(app.config, "MAX_CONTENT_LENGTH", 1024)
+    store = Mock(return_value="/should-not-be-written.jpg")
+    monkeypatch.setattr(app_module, "_store_image", store)
+
+    response = client.post(
+        "/edit_profile",
+        data={
+            "avatar": (io.BytesIO(b"x" * 4096), "oversized-avatar.jpg"),
+            "bio": "Test profile",
+        },
+        content_type="multipart/form-data",
+    )
+
+    assert response.status_code == 413
+    assert response.get_data(as_text=True) == "Upload too large"
+    store.assert_not_called()
