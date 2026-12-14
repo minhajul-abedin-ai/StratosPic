@@ -10,7 +10,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 
 import pytest
-from PIL import Image
+from PIL import DecompressionBombWarning, Image
 
 from app import _validated_image, analyze_image, app, db
 from models import User
@@ -135,15 +135,15 @@ def test_creator_can_upload_valid_image():
     assert response.status_code == 302
 
 
-
 def test_upload_extension_must_match_image_format():
     image = Image.new("RGB", (8, 8), (10, 20, 30))
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")
     buffer.seek(0)
 
+    upload = type("Upload", (), {"filename": "photo.jpg", "read": buffer.read})()
     with pytest.raises(ValueError, match="does not match its filename extension"):
-        _validated_image(type("Upload", (), {"filename": "photo.jpg", "read": buffer.read})())
+        _validated_image(upload)
 
 
 def test_upload_pixel_limit_is_checked_before_image_decode(monkeypatch):
@@ -153,8 +153,12 @@ def test_upload_pixel_limit_is_checked_before_image_decode(monkeypatch):
     buffer.seek(0)
     monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 100)
 
-    with pytest.raises(ValueError, match="too large"):
-        _validated_image(type("Upload", (), {"filename": "photo.png", "read": buffer.read})())
+    upload = type("Upload", (), {"filename": "photo.png", "read": buffer.read})()
+    # Pillow warns when dimensions exceed half its configured limit; the
+    # application must still reject the upload before decoding pixel data.
+    with pytest.warns(DecompressionBombWarning, match="will be decompression bomb"):
+        with pytest.raises(ValueError, match="too large"):
+            _validated_image(upload)
 
 
 def test_invalid_upload_is_rejected():
