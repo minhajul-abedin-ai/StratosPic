@@ -3,6 +3,7 @@ import logging
 import os
 import secrets
 import urllib.parse
+import warnings
 from datetime import datetime
 from uuid import uuid4
 
@@ -156,22 +157,32 @@ def _validated_image(upload):
         raise ValueError("Only JPG, JPEG, PNG and WEBP images are supported.")
 
     try:
-        raw = upload.read()
-        if not raw:
-            raise ValueError("The uploaded image is empty.")
+        stream = upload.stream
+        stream.seek(0)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            probe = Image.open(stream)
+            if probe.width * probe.height > Image.MAX_IMAGE_PIXELS:
+                raise ValueError("The uploaded image is too large.")
+            probe.verify()
 
-        probe = Image.open(io.BytesIO(raw))
-        probe.verify()
-
-        image = Image.open(io.BytesIO(raw))
-        image.load()
-        if image.width * image.height > Image.MAX_IMAGE_PIXELS:
-            raise ValueError("The uploaded image is too large.")
+            stream.seek(0)
+            image = Image.open(stream)
+            if image.width * image.height > Image.MAX_IMAGE_PIXELS:
+                raise ValueError("The uploaded image is too large.")
+            image.load()
 
         if image.mode != "RGB":
             image = image.convert("RGB")
         return image
-    except (UnidentifiedImageError, OSError) as exc:
+    except ValueError:
+        raise
+    except (
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+        UnidentifiedImageError,
+        OSError,
+    ) as exc:
         raise ValueError("The uploaded file is not a valid image.") from exc
 
 
