@@ -1,6 +1,8 @@
 import io
 import os
 import sys
+
+import pytest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -212,3 +214,19 @@ def test_production_requires_persistent_database_config():
     )
     assert result.returncode != 0
     assert "must be configured in production" in result.stderr
+
+
+
+def test_decompression_bomb_warning_is_rejected_before_decode(monkeypatch):
+    from app import _validated_image
+
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 10)
+    buffer = io.BytesIO()
+    Image.new("RGB", (4, 4), (20, 30, 40)).save(buffer, format="PNG")
+    buffer.seek(0)
+
+    with pytest.raises(ValueError, match="not a valid image"):
+        _validated_image(type("Upload", (), {
+            "filename": "oversized.png",
+            "read": buffer.read,
+        })())
