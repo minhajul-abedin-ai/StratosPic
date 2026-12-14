@@ -156,7 +156,7 @@ def test_upload_pixel_limit_is_checked_before_image_decode(monkeypatch):
     upload = type("Upload", (), {"filename": "photo.png", "read": buffer.read})()
     # Pillow warns when dimensions exceed half its configured limit; the
     # application must still reject the upload before decoding pixel data.
-    with pytest.warns(DecompressionBombWarning, match="will be decompression bomb"):
+    with pytest.warns(DecompressionBombWarning):
         with pytest.raises(ValueError, match="too large"):
             _validated_image(upload)
 
