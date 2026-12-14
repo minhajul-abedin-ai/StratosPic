@@ -402,6 +402,8 @@ def edit_profile():
                     image,
                     f"avatar_{current_user.id}",
                 )
+            except RequestEntityTooLarge:
+                return "Upload too large", 413
             except ValueError as exc:
                 flash(str(exc), "danger")
                 return render_template("edit_profile.html"), 400
