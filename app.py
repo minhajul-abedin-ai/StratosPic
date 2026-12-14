@@ -177,12 +177,9 @@ def _validated_image(upload):
         return image
     except ValueError:
         raise
-    except (
-        Image.DecompressionBombError,
-        Image.DecompressionBombWarning,
-        UnidentifiedImageError,
-        OSError,
-    ) as exc:
+    except (Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
+        raise ValueError("The uploaded image is too large.") from exc
+    except (UnidentifiedImageError, OSError) as exc:
         raise ValueError("The uploaded file is not a valid image.") from exc
 
 
