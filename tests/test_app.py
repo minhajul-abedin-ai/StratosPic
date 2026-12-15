@@ -212,3 +212,25 @@ def test_production_requires_persistent_database_config():
     )
     assert result.returncode != 0
     assert "must be configured in production" in result.stderr
+
+
+def test_image_pixel_limit_is_checked_before_decode(monkeypatch):
+    from unittest.mock import Mock
+    from werkzeug.datastructures import FileStorage
+    import app as app_module
+
+    monkeypatch.setattr(app_module.Image, "MAX_IMAGE_PIXELS", 100)
+    probe = Mock()
+    probe.width = 11
+    probe.height = 10
+    monkeypatch.setattr(app_module.Image, "open", Mock(return_value=probe))
+
+    upload = FileStorage(stream=io.BytesIO(b"image-bytes"), filename="large.png")
+    try:
+        app_module._validated_image(upload)
+    except ValueError as exc:
+        assert str(exc) == "The uploaded image is too large."
+    else:
+        raise AssertionError("Oversized image should be rejected before decoding")
+
+    probe.verify.assert_not_called()
