@@ -12,6 +12,7 @@ from flask_login import LoginManager, current_user, login_required, login_user, 
 from flask_wtf.csrf import CSRFProtect
 from PIL import Image, ImageStat, UnidentifiedImageError
 from textblob import TextBlob
+from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
@@ -316,6 +317,10 @@ def creator_dashboard():
             db.session.commit()
             flash("Photo uploaded.", "success")
             return redirect(url_for("profile", username=current_user.username))
+        except RequestEntityTooLarge:
+            # Let Flask's registered 413 handler produce the intended HTTP response.
+            # Do not swallow this Werkzeug HTTP exception in the generic upload handler.
+            raise
         except ValueError as exc:
             flash(str(exc), "danger")
         except Exception:
