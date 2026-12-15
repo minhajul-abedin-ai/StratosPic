@@ -52,12 +52,16 @@ def test_oversized_image_is_rejected_before_pixel_decode(monkeypatch):
         app_module._validated_image(upload)
 
 
-def test_upload_extension_must_match_image_format():
+@pytest.mark.parametrize(
+    ("image_format", "filename"),
+    [("PNG", "photo.jpg"), ("JPEG", "photo.png")],
+)
+def test_upload_extension_must_match_image_format(image_format, filename):
     image = Image.new("RGB", (8, 8), (10, 20, 30))
     buffer = io.BytesIO()
-    image.save(buffer, format="PNG")
+    image.save(buffer, format=image_format)
     buffer.seek(0)
-    upload = FileStorage(stream=buffer, filename="photo.jpg")
+    upload = FileStorage(stream=buffer, filename=filename)
 
     with pytest.raises(ValueError, match="does not match its filename extension"):
         app_module._validated_image(upload)
