@@ -52,6 +52,17 @@ def test_oversized_image_is_rejected_before_pixel_decode(monkeypatch):
         app_module._validated_image(upload)
 
 
+def test_upload_extension_must_match_image_format():
+    image = Image.new("RGB", (8, 8), (10, 20, 30))
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    buffer.seek(0)
+    upload = FileStorage(stream=buffer, filename="photo.jpg")
+
+    with pytest.raises(ValueError, match="does not match its filename extension"):
+        app_module._validated_image(upload)
+
+
 def test_health_endpoint():
     client = app.test_client()
     response = client.get("/_health")
