@@ -156,12 +156,22 @@ def _validated_image(upload):
     if not filename or not _has_allowed_extension(filename):
         raise ValueError("Only JPG, JPEG, PNG and WEBP images are supported.")
 
+    expected_formats = {
+        "jpg": "JPEG",
+        "jpeg": "JPEG",
+        "png": "PNG",
+        "webp": "WEBP",
+    }
+    extension = filename.rsplit(".", 1)[1].lower()
+
     try:
         stream = upload.stream
         stream.seek(0)
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             probe = Image.open(stream)
+            if probe.format != expected_formats[extension]:
+                raise ValueError("The image content does not match its filename extension.")
             if probe.width * probe.height > Image.MAX_IMAGE_PIXELS:
                 raise ValueError("The uploaded image is too large.")
             probe.verify()
