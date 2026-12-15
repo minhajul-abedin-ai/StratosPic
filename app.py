@@ -161,12 +161,12 @@ def _validated_image(upload):
             raise ValueError("The uploaded image is empty.")
 
         probe = Image.open(io.BytesIO(raw))
+        if probe.width * probe.height > Image.MAX_IMAGE_PIXELS:
+            raise ValueError("The uploaded image is too large.")
         probe.verify()
 
         image = Image.open(io.BytesIO(raw))
         image.load()
-        if image.width * image.height > Image.MAX_IMAGE_PIXELS:
-            raise ValueError("The uploaded image is too large.")
 
         if image.mode != "RGB":
             image = image.convert("RGB")
