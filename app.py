@@ -3,6 +3,7 @@ import logging
 import os
 import secrets
 import urllib.parse
+import warnings
 from datetime import datetime
 from uuid import uuid4
 
@@ -13,6 +14,7 @@ from flask_wtf.csrf import CSRFProtect
 from PIL import Image, ImageStat, UnidentifiedImageError
 from textblob import TextBlob
 from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.utils import secure_filename
 
 from models import Comment, Like, Photo, Save, User, db
@@ -155,22 +157,39 @@ def _validated_image(upload):
     if not filename or not _has_allowed_extension(filename):
         raise ValueError("Only JPG, JPEG, PNG and WEBP images are supported.")
 
+    expected_formats = {
+        "jpg": "JPEG",
+        "jpeg": "JPEG",
+        "png": "PNG",
+        "webp": "WEBP",
+    }
+    extension = filename.rsplit(".", 1)[1].lower()
+
     try:
-        raw = upload.read()
-        if not raw:
-            raise ValueError("The uploaded image is empty.")
+        stream = upload.stream
+        stream.seek(0)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            probe = Image.open(stream)
+            if probe.format != expected_formats[extension]:
+                raise ValueError("The image content does not match its filename extension.")
+            if probe.width * probe.height > Image.MAX_IMAGE_PIXELS:
+                raise ValueError("The uploaded image is too large.")
+            probe.verify()
 
-        probe = Image.open(io.BytesIO(raw))
-        probe.verify()
-
-        image = Image.open(io.BytesIO(raw))
-        image.load()
-        if image.width * image.height > Image.MAX_IMAGE_PIXELS:
-            raise ValueError("The uploaded image is too large.")
+            stream.seek(0)
+            image = Image.open(stream)
+            if image.width * image.height > Image.MAX_IMAGE_PIXELS:
+                raise ValueError("The uploaded image is too large.")
+            image.load()
 
         if image.mode != "RGB":
             image = image.convert("RGB")
         return image
+    except ValueError:
+        raise
+    except (Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
+        raise ValueError("The uploaded image is too large.") from exc
     except (UnidentifiedImageError, OSError) as exc:
         raise ValueError("The uploaded file is not a valid image.") from exc
 
@@ -316,6 +335,9 @@ def creator_dashboard():
             db.session.commit()
             flash("Photo uploaded.", "success")
             return redirect(url_for("profile", username=current_user.username))
+        except RequestEntityTooLarge:
+            # Preserve Flask's registered 413 response instead of swallowing it.
+            raise
         except ValueError as exc:
             flash(str(exc), "danger")
         except Exception:

@@ -9,8 +9,11 @@ os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 
+import pytest
 from PIL import Image
+from werkzeug.datastructures import FileStorage
 
+import app as app_module
 from app import analyze_image, app, db
 from models import User
 from werkzeug.security import generate_password_hash
@@ -31,6 +34,37 @@ def teardown_function():
     with app.app_context():
         db.session.remove()
         db.drop_all()
+
+
+
+def test_oversized_image_is_rejected_before_pixel_decode(monkeypatch):
+    monkeypatch.setattr(app_module.Image, "MAX_IMAGE_PIXELS", 100)
+    buffer = io.BytesIO()
+    Image.new("RGB", (11, 10), (20, 30, 40)).save(buffer, format="PNG")
+    buffer.seek(0)
+    upload = FileStorage(stream=buffer, filename="oversized.png")
+
+    def unexpected_decode(_self):
+        raise AssertionError("oversized image must be rejected before decoding")
+
+    monkeypatch.setattr(Image.Image, "load", unexpected_decode)
+    with pytest.raises(ValueError, match="too large"):
+        app_module._validated_image(upload)
+
+
+@pytest.mark.parametrize(
+    ("image_format", "filename"),
+    [("PNG", "photo.jpg"), ("JPEG", "photo.png")],
+)
+def test_upload_extension_must_match_image_format(image_format, filename):
+    image = Image.new("RGB", (8, 8), (10, 20, 30))
+    buffer = io.BytesIO()
+    image.save(buffer, format=image_format)
+    buffer.seek(0)
+    upload = FileStorage(stream=buffer, filename=filename)
+
+    with pytest.raises(ValueError, match="does not match its filename extension"):
+        app_module._validated_image(upload)
 
 
 def test_health_endpoint():
@@ -212,3 +246,44 @@ def test_production_requires_persistent_database_config():
     )
     assert result.returncode != 0
     assert "must be configured in production" in result.stderr
+
+
+
+def test_upload_request_byte_limit_returns_413_before_storage(monkeypatch):
+    from unittest.mock import Mock
+
+    with app.app_context():
+        user = User(
+            username="creator_oversized_request",
+            role="creator",
+            password=generate_password_hash("StrongPass123"),
+        )
+        db.session.add(user)
+        db.session.commit()
+
+    client = app.test_client()
+    client.post(
+        "/login",
+        data={
+            "username": "creator_oversized_request",
+            "password": "StrongPass123",
+            "role": "creator",
+        },
+    )
+
+    monkeypatch.setitem(app.config, "MAX_CONTENT_LENGTH", 1024)
+    store = Mock(return_value="/should-not-be-written.jpg")
+    monkeypatch.setattr(app_module, "_store_image", store)
+
+    response = client.post(
+        "/upload",
+        data={
+            "photo": (io.BytesIO(b"x" * 4096), "oversized.jpg"),
+            "title": "Oversized request",
+        },
+        content_type="multipart/form-data",
+    )
+
+    assert response.status_code == 413
+    assert response.get_data(as_text=True) == "Upload too large"
+    store.assert_not_called()
